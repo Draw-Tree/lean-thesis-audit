@@ -1,0 +1,17 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 安裝 Lean 並執行 lake build：任何一條定理不成立，這一步就會失敗。
+      - uses: leanprover/lean-action@v1
+      # 報告必須與原始碼同步。
+      - name: Report is up to date
+        run: |
+          lake exe report > /tmp/REPORT.md
+          diff -u reports/REPORT.md /tmp/REPORT.md

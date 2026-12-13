@@ -1,0 +1,62 @@
+# 研究來源清單
+#
+# 規則：
+# 1. 只收公開可讀的內容；付費牆後的內容不閱讀、不收錄。
+# 2. 不存放原文，只記錄連結和以自己文字寫成的論點摘要。
+# 3. status：audited（已審查）／candidate（候選，未審查）。
+# 4. 查閱日期：2026-12-12。
+
+- id: burry-depreciation
+  status: audited
+  author: Michael Burry
+  outlet: Cassandra Unchained（X 及 Substack）
+  published: 2025-11-10 及 2026-07-09
+  topic: 大型雲端公司延長伺服器折舊年期，折舊被低估
+  audit: ThesisAudit/Audits/BurryDepreciation.lean
+  urls:
+    - https://michaeljburry.substack.com/p/short-thoughts-july-8-2026-nvda-neos
+    - https://www.cnbc.com/2025/11/25/nvidia-pushes-back-on-charges-that-ai-investment-is-a-bubble.html
+    - https://www.useluminix.com/reports/market-research/michael-burry-ai-thesis
+    - https://edgarstat.com/blog/server-useful-lives-and-operating-margins-at-meta-and-amazon
+  note: 2026-07 文章只有開首部分公開；2025-11-10 帖文內容經第二手來源核對。
+
+- id: pershing-ice
+  status: audited
+  author: Pershing Square
+  outlet: 2026 年第二季股東信
+  published: 2026-08
+  topic: ICE 盈利增長加倍數回升，年化回報有機會達到 20% 中段
+  audit: ThesisAudit/Audits/PershingICE.lean
+  urls:
+    - https://pershingsquareinc.com/wp-content/uploads/2026/08/PS-Inc.-2Q26-Letter-to-Shareholders.pdf
+
+- id: greenlight-cenx
+  status: candidate
+  author: Greenlight Capital（David Einhorn）
+  outlet: 2026 年第三季致合夥人信
+  published: 日期未核對（2026 年第三季信件）
+  topic: Century Aluminum 按平均買入價計，2027 年基本情境估計的收益率接近 32%；預計到 2028 年累計現金相當於大部分企業價值
+  urls:
+    - https://hedgefundalpha.com/investor-letters/greenlight-capital-q3-2026
+  note: 可形式化的部分是收益率、累計現金與企業價值三者之間的算術關係；需要先取得全文和淨負債數字。
+
+- id: thirdpoint-costar-indra
+  status: candidate
+  author: Third Point（Daniel Loeb）
+  outlet: 2026 年第一季投資者信
+  published: 日期未核對（2026 年第一季信件）
+  topic: CoStar 改善董事會可以釋放核心業務價值；Indra 增長快而倍數只有同業一半
+  urls:
+    - https://seekingalpha.com/article/4890297-third-point-q1-2026-investor-letter
+  note: 「倍數只有同業一半所以上升空間大」需要「倍數會收斂」這個前提，適合檢查。
+
+- id: pershing-amzn-meta
+  status: candidate
+  author: Pershing Square
+  outlet: 2026 年度投資者簡報及 2026 年第二季股東信
+  published: 2026-02 及 2026-08
+  topic: 市場對雲端資本開支的擔心低估了 Amazon 和 Meta 的業務韌性
+  urls:
+    - https://assets.pershingsquareholdings.com/wp-content/uploads/2026/02/11144917/2026-Annual-Investor-Presentation.pdf
+    - https://pershingsquareinc.com/wp-content/uploads/2026/08/PS-Inc.-2Q26-Letter-to-Shareholders.pdf
+  note: 與 burry-depreciation 的結論方向相反，兩者對資本開支回報的前提可以放在同一個模型內對照。
