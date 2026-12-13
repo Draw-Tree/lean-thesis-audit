@@ -92,6 +92,8 @@ structure Audit where
   slug : String
   title : String
   author : String
+  /-- 文章的形式，例如「季度股東信」「社交平台帖文」「長篇文章」。篇幅不同的文章，分數不宜直接比較。 -/
+  format : String
   published : String
   sources : List Source
   /-- 文章在說甚麼（白話摘要）。 -/
@@ -101,9 +103,85 @@ structure Audit where
   /-- 文章要讀者接受的判斷。 -/
   conclusions : List String
   findings : List Finding
+  /-- 覆算後成立的部分：文章的數字或推論，經 Lean 重算後與原文一致。不影響評分，但應該如實列出。 -/
+  verified : List Evidence := []
   /-- 本次沒有檢查的部分。 -/
   notChecked : List String
   leanFile : String
+
+/-! ## 評分
+
+評分規則刻意寫得簡單，任何人都可以用紙筆重算：
+
+- 五個評分項目與五種缺口一一對應，每項滿分 20 分，合計 100 分。
+- 每項發現按「對結論的影響」在所屬項目扣分：大扣 12 分，中扣 7 分，小扣 3 分。
+- 每個項目最低 0 分。
+
+分數量度的是「文章寫出來的推論有多完整」，不是結論的對錯，也不是投資表現。
+哪些地方算作發現、影響屬大中小，都是編者判斷；分數只是把這些判斷按固定規則加總。
+-/
+
+def GapKind.all : List GapKind :=
+  [.hiddenPremise, .nonSequitur, .hiddenParameter, .conditional, .unverifiable]
+
+/-- 評分項目的名稱（正面寫法）。 -/
+def GapKind.dimension : GapKind → String
+  | .hiddenPremise => "前提有否寫齊"
+  | .nonSequitur => "證據能否支持結論"
+  | .hiddenParameter => "關鍵數字是否齊全"
+  | .conditional => "成立條件有否說明"
+  | .unverifiable => "算式是否公開"
+
+/-- 排行榜欄位用的簡稱。 -/
+def GapKind.short : GapKind → String
+  | .hiddenPremise => "前提"
+  | .nonSequitur => "證據"
+  | .hiddenParameter => "數字"
+  | .conditional => "條件"
+  | .unverifiable => "算式"
+
+def dimensionMax : Nat := 20
+
+def Severity.penalty : Severity → Nat
+  | .high => 12
+  | .medium => 7
+  | .low => 3
+
+/-- 把發現簡化成（類別，影響）一對，評分只用到這兩項。 -/
+def Audit.marks (a : Audit) : List (GapKind × Severity) :=
+  a.findings.map fun f => (f.kind, f.severity)
+
+def deductionOf (marks : List (GapKind × Severity)) (k : GapKind) : Nat :=
+  match marks with
+  | [] => 0
+  | (k', s) :: rest => (if k' = k then s.penalty else 0) + deductionOf rest k
+
+/-- 某個項目的得分。自然數減法不會低於 0，所以每項最低 0 分。 -/
+def Audit.dimensionScore (a : Audit) (k : GapKind) : Nat :=
+  dimensionMax - deductionOf a.marks k
+
+def sumNat : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + sumNat xs
+
+/-- 總分，滿分 100。 -/
+def Audit.score (a : Audit) : Nat :=
+  sumNat (GapKind.all.map a.dimensionScore)
+
+/-- 分數對應的文字描述。 -/
+def gradeLabel (score : Nat) : String :=
+  if score ≥ 85 then "推論大致完整"
+  else if score ≥ 70 then "有幾處需要補充"
+  else if score ≥ 50 then "關鍵步驟需要補充"
+  else "主要結論未能由所寫前提推出"
+
+/-- 由高分至低分排列；同分時保持登記次序。 -/
+def ranked (audits : List Audit) : List Audit :=
+  audits.mergeSort fun a b => decide (a.score ≥ b.score)
+
+/-- 名次：分數比它高的文章數目加一，所以同分同名次。 -/
+def rankOf (audits : List Audit) (a : Audit) : Nat :=
+  (audits.filter fun b => decide (b.score > a.score)).length + 1
 
 /-! ## 輸出 Markdown -/
 
@@ -161,11 +239,26 @@ def Finding.render (f : Finding) : String :=
     ++ f.evidence.map Evidence.render
     ++ [ "", "</details>" ])
 
+/-- 某個項目的扣分原因，例如「BUR-1（影響大，扣 12 分）」。 -/
+def Audit.deductionNotes (a : Audit) (k : GapKind) : String :=
+  let hits := a.findings.filter fun f => decide (f.kind = k)
+  if hits.isEmpty then "沒有發現"
+  else "；".intercalate (hits.map fun f =>
+    s!"{f.id}（影響{f.severity.label}，扣 {f.severity.penalty} 分）")
+
+def Audit.scoreTable (a : Audit) : List String :=
+  [ "| 評分項目 | 得分 | 扣分原因 |",
+    "|---|---|---|" ]
+  ++ GapKind.all.map (fun k =>
+      s!"| {k.dimension} | {a.dimensionScore k} / {dimensionMax} | {a.deductionNotes k} |")
+  ++ [ s!"| **合計** | **{a.score} / 100** | {gradeLabel a.score} |" ]
+
 def Audit.render (a : Audit) : String :=
   joinLines (
     [ s!"## {a.title}",
       "",
       s!"- 作者：{a.author}",
+      s!"- 形式：{a.format}",
       s!"- 發表時間：{a.published}",
       "- 來源：" ]
     ++ a.sources.map (fun s => s!"  - [{s.label}]({s.url})")
@@ -179,8 +272,14 @@ def Audit.render (a : Audit) : String :=
     ++ numbered a.premises
     ++ [ "", "文章要讀者接受的判斷（結論）：", "" ]
     ++ numbered a.conclusions
+    ++ [ "", "### 評分", "" ]
+    ++ a.scoreTable
     ++ [ "", "### 發現", "" ]
     ++ [ "\n\n".intercalate (a.findings.map Finding.render) ]
+    ++ (if a.verified.isEmpty then [] else
+          [ "", "### 覆算後成立的部分", "",
+            "以下是文章內經重新計算後與原文一致的數字或推論。列出來是為了公平：檢查不只找缺口，站得住的地方也應該說明。", "" ]
+          ++ a.verified.map Evidence.render)
     ++ [ "", "### 這次沒有檢查的部分", "" ]
     ++ bullets a.notChecked
     ++ [ "", s!"Lean 原始碼：`{a.leanFile}`", "" ])
@@ -192,9 +291,56 @@ def concatLists : List (List String) → List String
   | [] => []
   | xs :: rest => xs ++ concatLists rest
 
+/-! ## 排行榜 -/
+
+def leaderboardRow (audits : List Audit) (a : Audit) : String :=
+  let cells := GapKind.all.map fun k => toString (a.dimensionScore k)
+  s!"| {rankOf audits a} | {a.title} | {a.format} | **{a.score}** | "
+    ++ " | ".intercalate cells
+    ++ s!" | {a.findings.length} | {gradeLabel a.score} |"
+
+def leaderboardTable (audits : List Audit) : List String :=
+  [ "| 名次 | 研究 | 形式 | 總分 | "
+      ++ " | ".intercalate (GapKind.all.map GapKind.short)
+      ++ " | 發現數目 | 評語 |",
+    "|---|---|---|---|---|---|---|---|---|---|---|" ]
+  ++ (ranked audits).map (leaderboardRow audits)
+
+def scoringNotes : List String :=
+  [ "**分數怎樣計**",
+    "",
+    "- 五個評分項目，每項滿分 20 分，合計 100 分：" ++
+      "、".intercalate (GapKind.all.map GapKind.dimension) ++ "。",
+    s!"- 每項發現在所屬項目扣分：影響大扣 {Severity.high.penalty} 分，" ++
+      s!"影響中扣 {Severity.medium.penalty} 分，影響小扣 {Severity.low.penalty} 分。每個項目最低 0 分。",
+    "- 加總由程式執行，規則寫在 `ThesisAudit/Core.lean`，每篇文章的總分另有定理鎖定（`ThesisAudit/Registry.lean`）。",
+    "",
+    "**分數代表甚麼，不代表甚麼**",
+    "",
+    "- 分數量度的是「文章寫出來的推論有多完整」。分數高，表示讀者不用自己補假設，也能由文章的事實走到結論。",
+    "- 分數**不代表**結論的對錯，也不代表作者的投資表現。推論完整的文章可以看錯，推論有缺口的文章也可以看對。",
+    "- 哪些地方算作發現、影響屬大中小，是編者判斷；分數只是把這些判斷按固定規則加總。不同意某項判斷的讀者，可以修改後重新編譯，分數會隨之改變。",
+    "- 文章的形式不同，分數不宜直接比較：幾百字的帖文沒有篇幅交代所有假設，長篇文章涉及的推論步驟也更多。每篇只檢查主要論證，沒有逐句檢查。",
+    "- 只檢查公開部分。付費內容沒有閱讀，作者可能已在其中補上這些地方。",
+    "- 本排行榜只供研究方法參考，不構成投資建議。" ]
+
+def renderLeaderboard (audits : List Audit) : String :=
+  joinLines (
+    [ "# 推論完整度排行榜",
+      "",
+      "> 本檔案由 `lake exe report leaderboard` 產生，請勿手動修改。",
+      "",
+      "每篇公開研究按同一套規則評分。分數只回答一個問題：" ++
+        "**只看文章寫出來的事實，能不能走到它的結論？**",
+      "" ]
+    ++ leaderboardTable audits
+    ++ [ "" ]
+    ++ scoringNotes
+    ++ [ "", "每項發現的詳細說明見 [REPORT.md](REPORT.md)。", "" ])
+
 def renderReport (audits : List Audit) : String :=
   joinLines (
-    [ "# 股票研究論證審查報告",
+    [ "# 投資研究論證審查報告",
       "",
       "> 本報告由 `lake exe report` 產生，請勿手動修改。",
       "",
@@ -217,6 +363,14 @@ def renderReport (audits : List Audit) : String :=
       "",
       "本報告對每篇文章做的，就是同一件事。",
       "",
+      "## 排行榜",
+      "",
+      "分數只回答一個問題：只看文章寫出來的事實，能不能走到它的結論？",
+      "" ]
+    ++ leaderboardTable audits
+    ++ [ "" ]
+    ++ scoringNotes
+    ++ [ "",
       "## 怎樣讀每一項發現",
       "",
       "每項發現按同一個次序寫：",
@@ -240,8 +394,85 @@ def renderReport (audits : List Audit) : String :=
       "",
       "| 編號 | 研究 | 一句話 |",
       "|---|---|---|" ]
-    ++ concatLists (audits.map summaryRows)
+    ++ concatLists ((ranked audits).map summaryRows)
     ++ [ "" ]
-    ++ [ "\n".intercalate (audits.map Audit.render) ])
+    ++ [ "\n".intercalate ((ranked audits).map Audit.render) ])
+
+/-! ## 輸出 JSON
+
+供網站等其他程式讀取排行榜。內容與 Markdown 排行榜來自同一份資料。
+-/
+
+def jsonEscape (s : String) : String :=
+  s.foldl (fun acc c =>
+    acc ++ (match c with
+      | '"' => "\\\""
+      | '\\' => "\\\\"
+      | '\n' => "\\n"
+      | '\t' => "\\t"
+      | c => c.toString)) ""
+
+def jsonStr (s : String) : String :=
+  "\"" ++ jsonEscape s ++ "\""
+
+def jsonObj (fields : List (String × String)) : String :=
+  "{" ++ ", ".intercalate (fields.map fun (k, v) => jsonStr k ++ ": " ++ v) ++ "}"
+
+def jsonArr (items : List String) : String :=
+  "[" ++ ", ".intercalate items ++ "]"
+
+def GapKind.key : GapKind → String
+  | .hiddenPremise => "hidden_premise"
+  | .nonSequitur => "non_sequitur"
+  | .hiddenParameter => "hidden_parameter"
+  | .conditional => "conditional"
+  | .unverifiable => "unverifiable"
+
+def Severity.key : Severity → String
+  | .high => "high"
+  | .medium => "medium"
+  | .low => "low"
+
+def Finding.toJson (f : Finding) : String :=
+  jsonObj [
+    ("id", jsonStr f.id),
+    ("kind", jsonStr f.kind.key),
+    ("kind_label", jsonStr f.kind.label),
+    ("severity", jsonStr f.severity.key),
+    ("penalty", toString f.severity.penalty),
+    ("title", jsonStr f.title),
+    ("one_line", jsonStr f.oneLine),
+    ("missing", jsonStr f.missing),
+    ("watch", jsonStr f.watch) ]
+
+def Audit.toJson (audits : List Audit) (a : Audit) : String :=
+  jsonObj [
+    ("rank", toString (rankOf audits a)),
+    ("slug", jsonStr a.slug),
+    ("title", jsonStr a.title),
+    ("author", jsonStr a.author),
+    ("format", jsonStr a.format),
+    ("published", jsonStr a.published),
+    ("score", toString a.score),
+    ("grade", jsonStr (gradeLabel a.score)),
+    ("dimensions", jsonArr (GapKind.all.map fun k => jsonObj [
+      ("key", jsonStr k.key),
+      ("label", jsonStr k.dimension),
+      ("score", toString (a.dimensionScore k)),
+      ("max", toString dimensionMax) ])),
+    ("findings", jsonArr (a.findings.map Finding.toJson)),
+    ("verified_count", toString a.verified.length),
+    ("sources", jsonArr (a.sources.map fun s => jsonObj [("label", jsonStr s.label), ("url", jsonStr s.url)])),
+    ("lean_file", jsonStr a.leanFile) ]
+
+def renderJson (audits : List Audit) : String :=
+  jsonObj [
+    ("schema", jsonStr "lean-thesis-audit/leaderboard/v1"),
+    ("scoring", jsonObj [
+      ("dimension_max", toString dimensionMax),
+      ("penalty_high", toString Severity.high.penalty),
+      ("penalty_medium", toString Severity.medium.penalty),
+      ("penalty_low", toString Severity.low.penalty) ]),
+    ("audits", "[\n  " ++ ",\n  ".intercalate ((ranked audits).map (Audit.toJson audits)) ++ "\n]") ]
 
 end ThesisAudit

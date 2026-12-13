@@ -15,3 +15,13 @@ jobs:
         run: |
           lake exe report > /tmp/REPORT.md
           diff -u reports/REPORT.md /tmp/REPORT.md
+          lake exe report leaderboard > /tmp/LEADERBOARD.md
+          diff -u reports/LEADERBOARD.md /tmp/LEADERBOARD.md
+          lake exe report json > /tmp/leaderboard.json
+          diff -u reports/leaderboard.json /tmp/leaderboard.json
+      # README 內的排行榜表格必須與程式輸出一致。
+      - name: README leaderboard is up to date
+        run: |
+          grep -E '^\| ' reports/LEADERBOARD.md | while IFS= read -r line; do
+            grep -qxF -- "$line" README.md || { echo "README 排行榜未更新：$line"; exit 1; }
+          done

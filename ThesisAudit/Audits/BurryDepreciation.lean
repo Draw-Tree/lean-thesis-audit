@@ -128,6 +128,7 @@ def audit : Audit where
   slug := "burry-depreciation"
   title := "Michael Burry：雲端公司的折舊年期"
   author := "Michael Burry（Cassandra Unchained）"
+  format := "社交平台帖文及網誌文章"
   published := "2025-11-10 公開帖文；2026-07-09 Substack 文章（只計公開部分）"
   leanFile := "ThesisAudit/Audits/BurryDepreciation.lean"
   sources := [

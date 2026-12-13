@@ -68,6 +68,7 @@ def audit : Audit where
   slug := "pershing-ice"
   title := "Pershing Square：ICE 的年化回報"
   author := "Pershing Square（2026 年第二季股東信）"
+  format := "季度股東信"
   published := "2026-08"
   leanFile := "ThesisAudit/Audits/PershingICE.lean"
   sources := [
